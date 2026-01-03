@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Heavy Chain Wrecking Ball with Boundaries</title>
+<style>
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: #111;
+  }
+  canvas {
+    display: block;
+  }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+addEventListener("resize", () => {
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+});
+
+// Mouse anchor
+const mouse = { x: innerWidth / 2, y: innerHeight / 4 };
+addEventListener("mousemove", e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+});
+
+// Chain settings
+const LINKS = 26;
+const TOTAL_LENGTH = 260;
+const LINK_LENGTH = TOTAL_LENGTH / LINKS;
+const LINK_RADIUS = 6;
+
+const GRAVITY = 0.6;
+const FRICTION = 0.999;
+const ITERATIONS = 25; // high = non-stretch
+
+// Rope points (Verlet)
+const points = [];
+for (let i = 0; i <= LINKS; i++) {
+  points.push({
+    x: mouse.x,
+    y: mouse.y + i * LINK_LENGTH,
+    oldx: mouse.x,
+    oldy: mouse.y + i * LINK_LENGTH
+  });
+}
+
+// Ball
+const BALL_RADIUS = 28;
+const BALL_WEIGHT = 4; // 4x heavier
+
+function updatePhysics() {
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i];
+
+    // Extra gravity for last point (ball)
+    let extraGravity = 0;
+    if (i === points.length - 1) extraGravity = GRAVITY * (BALL_WEIGHT - 1);
+
+    const vx = (p.x - p.oldx) * FRICTION;
+    const vy = (p.y - p.oldy) * FRICTION;
+
+    p.oldx = p.x;
+    p.oldy = p.y;
+
+    p.x += vx;
+    p.y += vy + GRAVITY + extraGravity;
+
+    // --- BOUNDARY COLLISIONS ---
+    if (i === points.length - 1) { // only ball
+      // Left boundary
+      if (p.x < BALL_RADIUS) {
+        p.x = BALL_RADIUS;
+        p.oldx = p.x + vx * -0.5; // reflect with damping
+      }
+      // Right boundary
+      if (p.x > canvas.width - BALL_RADIUS) {
+        p.x = canvas.width - BALL_RADIUS;
+        p.oldx = p.x + vx * -0.5;
+      }
+      // Top boundary
+      if (p.y < BALL_RADIUS) {
+        p.y = BALL_RADIUS;
+        p.oldy = p.y + vy * -0.5;
+      }
+      // Bottom boundary
+      if (p.y > canvas.height - BALL_RADIUS) {
+        p.y = canvas.height - BALL_RADIUS;
+        p.oldy = p.y + vy * -0.5;
+      }
+    }
+  }
+}
+
+function solveConstraints() {
+  for (let k = 0; k < ITERATIONS; k++) {
+    points[0].x = mouse.x;
+    points[0].y = mouse.y;
+
+    for (let i = 0; i < points.length - 1; i++) {
+      const p1 = points[i];
+      const p2 = points[i + 1];
+
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const dist = Math.hypot(dx, dy);
+      const error = dist - LINK_LENGTH;
+      const nx = dx / dist;
+      const ny = dy / dist;
+
+      if (i !== 0) {
+        p1.x += nx * error * 0.5;
+        p1.y += ny * error * 0.5;
+      }
+
+      p2.x -= nx * error * 0.5;
+      p2.y -= ny * error * 0.5;
+    }
+  }
+}
+
+function drawChain() {
+  for (let i = 0; i < points.length - 1; i++) {
+    const p = points[i];
+    const next = points[i + 1];
+
+    const angle = Math.atan2(next.y - p.y, next.x - p.x);
+
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle);
+
+    ctx.beginPath();
+    ctx.ellipse(0, 0, LINK_RADIUS * 1.6, LINK_RADIUS, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = "#bbb";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function drawBall() {
+  const end = points[points.length - 1];
+
+  ctx.beginPath();
+  ctx.arc(end.x, end.y, BALL_RADIUS, 0, Math.PI * 2);
+  ctx.fillStyle = "#555";
+  ctx.fill();
+  ctx.strokeStyle = "#aaa";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+}
+
+function animate() {
+  updatePhysics();
+  solveConstraints();
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawChain();
+  drawBall();
+
+  requestAnimationFrame(animate);
+}
+
+animate();
+</script>
+</body>
+</html>
